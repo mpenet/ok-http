@@ -12,8 +12,7 @@
                     EventListener
                     EventListener$Factory
                     Authenticator
-                    Protocol)
-           (okhttp3.brotli BrotliInterceptor)))
+                    Protocol)))
 
 (defmulti set-option! (fn [^OkHttpClient$Builder _b k _v] k))
 
@@ -145,9 +144,9 @@
 
 (defmethod set-option! :brotli
   [^OkHttpClient$Builder b _ enabled]
-  (cond-> b
-    enabled
-    (.addInterceptor BrotliInterceptor/INSTANCE)))
+  (when enabled
+    (throw (UnsupportedOperationException. "Brotli is no longer enabled, until org.brotli:dec gets fixed - see https://nvd.nist.gov/vuln/detail/cve-2026-111497")))
+  b)
 
 (defmethod set-option! :default
   [^OkHttpClient$Builder b _k _v]
