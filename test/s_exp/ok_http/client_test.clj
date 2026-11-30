@@ -1,6 +1,6 @@
 (ns s-exp.ok-http.client-test
   (:require [clojure.test :refer [deftest is use-fixtures]]
-            [less.awful.ssl :as ssl]
+            [s-exp.ok-http.tls :as tls]
             [s-exp.ok-http :as client]
             [s-exp.ok-http.mocks :as mocks])
   (:import
@@ -302,7 +302,7 @@
 
 (deftest test-tls-ssl-context
   (let [sf (.getSocketFactory (SSLContext/getDefault))
-        tm (ssl/trust-manager (ssl/trust-store "test/resources/ca.pem"))
+        tm (tls/trust-manager "test/resources/ca.pem")
         custom-tm-client ^OkHttpClient (client/client {:tls {:ssl-context (ssl-context-with sf)
                                                           :trust-manager tm}})
         default-tm-client ^OkHttpClient (client/client {:tls {:ssl-context (ssl-context-with sf)}})]
@@ -313,13 +313,54 @@
     (is (instance? X509TrustManager (.x509TrustManager default-tm-client))
         "without :trust-manager, uses the default trust manager")))
 
+(defn- temp-file
+  "Temporary file containing `content`."
+  ^File [content]
+  (doto (File/createTempFile "ok-http" ".pem")
+    (.deleteOnExit)
+    (spit content)))
+
+(defn- subjects
+  [certs]
+  (map #(.getName (.getSubjectX500Principal ^java.security.cert.X509Certificate %)) certs))
+
+(deftest test-tls-trust-manager
+  (is (= ["CN=ok-http test CA" "CN=ok-http test client"]
+         (subjects (.getAcceptedIssuers
+                    (tls/trust-manager (temp-file (str (slurp "test/resources/ca.pem")
+                                                       (slurp "test/resources/client.pem")))))))
+      "every certificate of a CA bundle is trusted")
+  (is (thrown-with-msg? clojure.lang.ExceptionInfo #"no certificate"
+                        (tls/trust-manager (temp-file "")))))
+
+(deftest test-tls-key-manager
+  (doseq [[key cert algorithm] [["test/resources/client.key" "test/resources/client.pem" "RSA"]
+                                ["test/resources/client-ec.key" "test/resources/client-ec.pem" "EC"]]]
+    (let [km (tls/key-manager key cert)
+          [alias] (.getClientAliases km algorithm nil)]
+      (is (= algorithm (.getAlgorithm (.getPrivateKey km alias))))
+      (is (= (subjects (map identity (.getCertificateChain km alias)))
+             (subjects (with-open [in (clojure.java.io/input-stream cert)]
+                         (.generateCertificates (java.security.cert.CertificateFactory/getInstance "X.509") in)))))))
+  (doseq [pem ["-----BEGIN RSA PRIVATE KEY-----\nAAAA\n-----END RSA PRIVATE KEY-----\n"
+               "-----BEGIN ENCRYPTED PRIVATE KEY-----\nAAAA\n-----END ENCRYPTED PRIVATE KEY-----\n"]]
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"unencrypted PKCS#8"
+                          (tls/key-manager (temp-file pem) "test/resources/client.pem")))))
+
+(deftest test-tls-eddsa-key
+  (let [k (.getPrivate (.generateKeyPair (java.security.KeyPairGenerator/getInstance "Ed25519")))
+        pem (temp-file (str "-----BEGIN PRIVATE KEY-----\n"
+                            (.encodeToString (java.util.Base64/getMimeEncoder) (.getEncoded k))
+                            "\n-----END PRIVATE KEY-----\n"))]
+    (is (= "EdDSA" (.getAlgorithm ^java.security.PrivateKey (#'tls/private-key pem))))))
+
 (deftest test-tls-invalid
   (is (thrown-with-msg? clojure.lang.ExceptionInfo #"Invalid :tls options"
                         (client/client {:tls {:ssl-context (SSLContext/getDefault)
                                               :ca "test/resources/ca.pem"}})))
   (is (thrown-with-msg? clojure.lang.ExceptionInfo #"Invalid :tls options"
                         (client/client {:tls {:ca "test/resources/ca.pem"
-                                              :trust-manager (ssl/trust-manager (ssl/trust-store "test/resources/ca.pem"))}})))
+                                              :trust-manager (tls/trust-manager "test/resources/ca.pem")}})))
   (is (thrown-with-msg? clojure.lang.ExceptionInfo #"Invalid :tls options"
                         (client/client {:tls {:key "test/resources/client.key"}}))
       ":key requires :cert"))
@@ -343,7 +384,7 @@
 
 (deftest test-ssl-socket-factory
   (let [sf (.getSocketFactory (SSLContext/getDefault))
-        tm (ssl/trust-manager (ssl/trust-store "test/resources/ca.pem"))
+        tm (tls/trust-manager "test/resources/ca.pem")
         c ^OkHttpClient (client/client {:ssl-socket-factory [sf tm]})]
     (is (identical? sf (.sslSocketFactory c)))
     (is (identical? tm (.x509TrustManager c)))))

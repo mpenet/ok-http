@@ -123,8 +123,13 @@ built. Without `:tls`, the client uses the JVM's default TLS setup.
 (http/client {:tls {:ca "ca.pem" :cert "client.pem" :key "client.key"}})
 ```
 
-`:key` must be a PKCS#8 PEM key, and requires `:cert`. When `:ca` is given,
-only that CA is trusted.
+`:key` must be an unencrypted PKCS#8 PEM key (`-----BEGIN PRIVATE KEY-----`)
+using RSA, EC (named curve) or EdDSA, and requires `:cert`. Convert other
+formats with `openssl pkcs8 -topk8 -nocrypt -in key.pem -out key.pkcs8.pem`. `:cert` can hold the
+full certificate chain.
+
+When `:ca` is given, only the certificates it contains are trusted. It can
+hold several, e.g. a CA bundle.
 
 ### SSLContext
 
