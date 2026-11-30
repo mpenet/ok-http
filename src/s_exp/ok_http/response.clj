@@ -38,11 +38,13 @@
 (def-response->ex 502 :s-exp.ok-http.response/unavailable "Bad Gateway")
 (def-response->ex 504 :s-exp.ok-http.response/unavailable "Gateway Timeout")
 
+(def body-decoders #{:string :bytes :byte-stream :input-stream})
+
 (defn body
   [^Response response {:as _opts :keys [response-body-decoder]}]
   (let [body (.body response)]
     (case response-body-decoder
-      :string (-> body .byteStream slurp)
+      :string (.string body)
       :bytes (.bytes body)
       ;; must be closed or we leak
       :byte-stream (.byteStream body)
@@ -63,6 +65,8 @@
                (and error? (= :byte-stream response-body-decoder))
                (assoc :response-body-decoder :input-stream))
         response {:status status
+                  :url (str (.url (.request response)))
+                  :protocol (str (.protocol response))
                   :headers (h/response->map response)
                   :body (body response opts)}]
     (if error?

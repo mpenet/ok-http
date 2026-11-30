@@ -3,11 +3,14 @@
             [s-exp.ok-http.headers :as h]
             [s-exp.ok-http.util :as u])
   (:import (java.io File FileInputStream InputStream)
-           (okhttp3 Request$Builder
+           (okhttp3 FormBody$Builder
                     HttpUrl
+                    MediaType
+                    MultipartBody
+                    MultipartBody$Builder
                     Request
-                    RequestBody
-                    MediaType)
+                    Request$Builder
+                    RequestBody)
            (okio BufferedSink Okio)))
 
 (set! *warn-on-reflection* true)
@@ -80,12 +83,46 @@
     (:head :get) nil
     body))
 
-(def media-type
-  (memoize
-   (fn [content-type]
-     (if content-type
-       (MediaType/parse content-type)
-       default-media-type))))
+(defn media-type
+  ^MediaType [content-type]
+  (if content-type
+    (MediaType/parse content-type)
+    default-media-type))
+
+(defn form-body
+  ^RequestBody [form-params]
+  (let [b (FormBody$Builder/new)]
+    (run! (fn [[k v]]
+            (let [k (u/any->str k)]
+              (if (sequential? v)
+                (run! #(.add b k (u/any->str %)) v)
+                (.add b k (u/any->str v)))))
+          form-params)
+    (.build b)))
+
+(defn multipart-body
+  "Builds a multipart/form-data body from `parts`, maps of `:name`,
+  `:content` (anything accepted as a request body), and optional
+  `:filename`, `:content-type`."
+  ^RequestBody [parts]
+  (let [b (doto (MultipartBody$Builder/new)
+            (.setType MultipartBody/FORM))]
+    (run! (fn [{:keys [name content filename content-type]}]
+            (let [name (u/any->str name)]
+              (if (and (string? content) (nil? filename) (nil? content-type))
+                (.addFormDataPart b name ^String content)
+                (.addFormDataPart b
+                                  name
+                                  ^String filename
+                                  ^RequestBody (to-body content (media-type content-type))))))
+          parts)
+    (.build b)))
+
+(defn input-streams
+  "InputStreams of a request map, from `:body` and `:multipart` contents."
+  [{:keys [body multipart]}]
+  (filter #(instance? InputStream %)
+          (cons body (map :content multipart))))
 
 (defn add-query-parameters
   ^HttpUrl [^HttpUrl http-url query-params]
@@ -107,16 +144,20 @@
 (defn build
   ^Request
   [{:as _request
-    :keys [method headers url body query-params]
+    :keys [method headers url body query-params form-params multipart]
     :or {method :get}}]
   (let [method' (request-method method)
         req (Request$Builder/new)
         headers (h/map->headers headers)
         ct (.get headers "content-type")
-        http-url (cond-> (HttpUrl/parse url)
+        http-url (cond-> (HttpUrl/get ^String url)
                    (seq query-params)
                    (add-query-parameters query-params))
-        body (body-for-method method body)]
+        body (body-for-method method
+                              (cond
+                                (some? body) body
+                                (seq multipart) (multipart-body multipart)
+                                (some? form-params) (form-body form-params)))]
     (-> (doto req
           (.method method' (to-body body (media-type ct)))
           (.headers headers)

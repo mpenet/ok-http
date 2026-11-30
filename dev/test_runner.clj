@@ -60,6 +60,6 @@
               :selector
               (complement :integration))))
 
-(defn run-integation
+(defn run-integration
   [options]
   (run (assoc options :selector :integration)))

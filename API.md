@@ -39,19 +39,28 @@ Creates new [[[`client`](#s-exp.ok-http/client)](#s-exp.ok-http/client)](#s-exp.
   * `:connection-pool` : map of `:max-idle-connections`, `:keepalive-duration` (in ms)
   * `:retry-on-connection-failure`
   * `:follow-redirects`
-  * `:ssl-socket-factory`
-  * `:tls` - map of :ca :cert :key
+  * `:ssl-socket-factory` - tuple of `[ssl-socket-factory trust-manager]`
+  * `:tls` - map of `:ca`, `:cert`, `:key`: `:ca` alone to trust a custom CA,
+    `:cert` + `:key` for client certificates (with optional `:ca`)
   * `:follow-ssl-redirects`
+  * `:proxy` - `java.net.Proxy` or map of `:host`, `:port`, `:type` (`:http`
+    default, or `:socks`)
+  * `:proxy-selector` - `java.net.ProxySelector`
+  * `:proxy-authenticator` - `okhttp3.Authenticator`
+  * `:hostname-verifier`
+  * `:authenticator`
+  * `:cache`
+  * `:event-listener`
+  * `:event-listener-factory`
   * `:add-network-interceptors`
-  * `:brotli` : boolean
   * `:add-interceptors`
-<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L15-L48">Source</a></sub></p>
+<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L17-L59">Source</a></sub></p>
 
 ## <a name="s-exp.ok-http/client-options">`client-options`</a><a name="s-exp.ok-http/client-options"></a>
 
 
 
-<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L13-L13">Source</a></sub></p>
+<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L15-L15">Source</a></sub></p>
 
 ## <a name="s-exp.ok-http/def-http-method">`def-http-method`</a><a name="s-exp.ok-http/def-http-method"></a>
 ``` clojure
@@ -59,13 +68,13 @@ Creates new [[[`client`](#s-exp.ok-http/client)](#s-exp.ok-http/client)](#s-exp.
 (def-http-method method)
 ```
 Function.
-<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L91-L105">Source</a></sub></p>
+<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L132-L147">Source</a></sub></p>
 
 ## <a name="s-exp.ok-http/default-client">`default-client`</a><a name="s-exp.ok-http/default-client"></a>
 
 
 
-<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L50-L50">Source</a></sub></p>
+<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L61-L61">Source</a></sub></p>
 
 ## <a name="s-exp.ok-http/request">`request`</a><a name="s-exp.ok-http/request"></a>
 ``` clojure
@@ -85,27 +94,48 @@ Performs an HTTP request using the provided OkHttp client and a request map.
   * `:method` - HTTP method keyword (:get, :post, etc), defaults to :get
   * `:url` - Absolute URL string (required)
   * `:headers` - Map of header names to values
-  * `:body` - Request body (string, bytes, stream, file, etc.)
+  * `:body` - Request body (string, bytes, stream, file, etc.). InputStream
+    bodies (including `:multipart` contents) are always closed by the time
+    [`request`](#s-exp.ok-http/request) returns or throws
   * `:query-params` - Map of query parameters to add to URL
+  * `:form-params` - Map of form fields, sent as
+    `application/x-www-form-urlencoded`. Sequential values add repeated fields
+  * `:multipart` - Sequence of parts sent as `multipart/form-data`, each a map
+    of `:name`, `:content` (anything accepted by `:body`) and optional
+    `:filename`, `:content-type`
+  `:body` takes precedence over `:multipart`, which takes precedence over
+  `:form-params`.
 
   Options:
   * `:throw-on-error` - If true (default), throws exception on 4xx/5xx. If false, returns response.
-  * `:response-body-decoder` - Decoding strategy for :body: `:byte-stream` (default, lazy raw bytes, must be consumed), `:string`, `:bytes`, `:input-stream` (eager, safe to read/copy).
+  * `:call-timeout` - Timeout for this call (in ms), overriding the client's
+    `:call-timeout`. Covers the whole call, including reading the body. For
+    other client options, derive a client with `(client client opts)`
+  * `:response-body-decoder` - Decoding strategy for :body:
+    * `:string` (default) - eager, decoded using the response charset
+    * `:bytes` - eager byte array
+    * `:input-stream` - eager copy, safe to leave unclosed
+    * `:byte-stream` - lazy stream over the connection, the caller MUST close
+      it (e.g. `with-open`) or the connection leaks. On errors thrown via
+      `:throw-on-error` the body is read eagerly instead
 
   Returns:
-  * Ring response map: {:status int, :headers map, :body value}
+  * Ring response map: {:status int, :headers map, :body value, :url string,
+    :protocol string}. `:url` is the final URL after redirects, `:protocol`
+    the negotiated protocol (e.g. "http/1.1", "h2"). Headers with
+    multiple values are vectors
 
   Example:
     (request {:method :get :url "https://httpbin.org/get"})
     (request client {:method :post :url "https://api.com" :headers {"Content-Type" "application/json"} :body "{...}"})
   
-<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L56-L89">Source</a></sub></p>
+<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L67-L130">Source</a></sub></p>
 
 ## <a name="s-exp.ok-http/request-options">`request-options`</a><a name="s-exp.ok-http/request-options"></a>
 
 
 
-<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L52-L54">Source</a></sub></p>
+<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L63-L65">Source</a></sub></p>
 
 ## <a name="s-exp.ok-http/shutdown!">`shutdown!`</a><a name="s-exp.ok-http/shutdown!"></a>
 ``` clojure
@@ -119,4 +149,7 @@ Closes all connections and releases resources for the provided OkHttpClient inst
    - Shutdown the underlying executor service
    - Close the cache, if present
    Call this when you are done with an OkHttpClient to avoid resource leaks.
-<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L117-L129">Source</a></sub></p>
+   Clients derived via `(client client opts)` share their connection pool and
+   dispatcher with the client they derive from, so shutting down one shuts
+   down both. Do not call it on [`default-client`](#s-exp.ok-http/default-client).
+<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L159-L174">Source</a></sub></p>

@@ -1,6 +1,10 @@
 (ns s-exp.ok-http.options
   (:require [less.awful.ssl :as ssl])
-  (:import (java.security KeyStore)
+  (:import (java.net InetSocketAddress
+                     Proxy
+                     Proxy$Type
+                     ProxySelector)
+           (java.security KeyStore)
            (java.time Duration)
            (java.util.concurrent TimeUnit)
            (javax.net.ssl HostnameVerifier
@@ -44,9 +48,10 @@
   [^OkHttpClient$Builder b _ {:as _ssl-config
                               :keys [key cert ca]}]
   (let [sf (.getSocketFactory
-            (if ca
-              (ssl/ssl-context key cert ca)
-              (ssl/ssl-context key cert)))
+            (cond
+              (and ca key cert) (ssl/ssl-context key cert ca)
+              ca (ssl/ssl-context ca)
+              :else (ssl/ssl-context key cert)))
         tm (if ca
              (ssl/trust-manager (ssl/trust-store ca))
              (default-trust-manager))]
@@ -117,6 +122,25 @@
 (defmethod set-option! :protocols
   [^OkHttpClient$Builder b _ v]
   (.protocols b (map #(Protocol/get %) v)))
+
+(defmethod set-option! :proxy
+  [^OkHttpClient$Builder b _ proxy]
+  (.proxy b (if (instance? Proxy proxy)
+              proxy
+              (let [{:keys [host port type]
+                     :or {type :http}} proxy]
+                (Proxy. (case type
+                          :http Proxy$Type/HTTP
+                          :socks Proxy$Type/SOCKS)
+                        (InetSocketAddress/createUnresolved ^String host (int port)))))))
+
+(defmethod set-option! :proxy-selector
+  [^OkHttpClient$Builder b _ ^ProxySelector v]
+  (.proxySelector b v))
+
+(defmethod set-option! :proxy-authenticator
+  [^OkHttpClient$Builder b _ ^Authenticator v]
+  (.proxyAuthenticator b v))
 
 (defmethod set-option! :authenticator
   [^OkHttpClient$Builder b _ ^Authenticator v]

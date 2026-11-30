@@ -22,7 +22,7 @@
   (-> (reduce-kv (fn [m k v]
                    (if (= 1 (count v))
                      (assoc! m k (first v))
-                     (assoc! m k v)))
+                     (assoc! m k (vec v))))
                  (transient {})
                  (.toMultimap (.headers response)))
       persistent!))

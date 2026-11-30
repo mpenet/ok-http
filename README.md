@@ -48,14 +48,17 @@ RING1 style api
 
 ### 5. Response body decoder
 ```clojure
-;; default (:byte-stream) returns InputStream (MUST consume fully)
+;; default (:string) decodes the body eagerly using the response charset
 (def resp (http/request {:url "https://httpbin.org/get"}))
-(slurp (:body resp))
-
-;; To force eager string decoding:
-(def resp (http/request {:url "https://httpbin.org/get"
-                         :response-body-decoder :string}))
 (:body resp) ;=> ...contents as string
+
+;; :byte-stream returns a lazy InputStream over the connection,
+;; it MUST be closed or the connection leaks:
+(with-open [body (:body (http/request {:url "https://httpbin.org/get"
+                                       :response-body-decoder :byte-stream}))]
+  (slurp body))
+
+;; other decoders: :bytes, :input-stream (eager copy)
 ```
 
 ### 6. Error handling
@@ -69,6 +72,45 @@ RING1 style api
 ;; to return the response (even if error status):
 (http/request {:url "https://httpbin.org/status/404"
                :throw-on-error false})
+```
+
+### 7. Forms and multipart uploads
+```clojure
+(http/request {:method :post
+               :url "https://httpbin.org/post"
+               :form-params {:foo "bar" :baz [1 2]}})
+
+(http/request {:method :post
+               :url "https://httpbin.org/post"
+               :multipart [{:name "title" :content "hello"}
+                           {:name "file"
+                            :content (java.io.File. "report.pdf")
+                            :filename "report.pdf"
+                            :content-type "application/pdf"}]})
+```
+
+### 8. Per-request configuration
+```clojure
+;; total deadline for one call, overrides the client's :call-timeout
+(http/request {:url "https://httpbin.org/delay/5" :call-timeout 1000})
+
+;; any other client option: derive a client from a base one. Derived
+;; clients share the base's connection pool and dispatcher, so they are
+;; cheap to create
+(def base (http/client {:read-timeout 5000}))
+(def no-redirects (http/client base {:follow-redirects false}))
+(http/request no-redirects {:url "https://httpbin.org/redirect/1"})
+
+;; derive from the default client the same way
+(http/client @http/default-client {:read-timeout 60000})
+
+;; don't shutdown! a derived client, it shuts down the base too
+```
+
+### 9. Proxy
+```clojure
+(def proxied (http/client {:proxy {:host "proxy.internal" :port 3128}}))
+;; or {:type :socks ...}, or a java.net.Proxy instance
 ```
 
 ## Documentation
