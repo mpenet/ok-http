@@ -9,7 +9,9 @@
            (java.time Duration)
            (java.util.concurrent TimeUnit)
            (javax.net.ssl HostnameVerifier
+                          KeyManager
                           SSLContext
+                          TrustManager
                           TrustManagerFactory
                           X509TrustManager)
            (okhttp3 OkHttpClient$Builder
@@ -47,25 +49,34 @@
     (some (fn [tm] (when (instance? X509TrustManager tm) tm))
           (.getTrustManagers tmf))))
 
-(defmethod set-option! :ssl-context
-  [^OkHttpClient$Builder b _ ssl-context]
-  (let [[^SSLContext ctx ^X509TrustManager tm] (if (instance? SSLContext ssl-context)
-                                                 [ssl-context (default-trust-manager)]
-                                                 ssl-context)]
-    (.sslSocketFactory b (.getSocketFactory ctx) tm)))
+(defn- tls-context
+  "`[ssl-context trust-manager]` for `:tls` options: either an `:ssl-context`
+  with an optional `:trust-manager`, or PEM files `:ca`, `:cert` + `:key`."
+  [{:as tls :keys [ssl-context trust-manager key cert ca]}]
+  (when (or (and ssl-context (or key cert ca))
+            (and trust-manager (not ssl-context))
+            (not= (some? key) (some? cert)))
+    (throw (ex-info "Invalid :tls options, use either :ssl-context (with an optional :trust-manager), or :ca and/or :cert + :key"
+                    {:type :exoscale.ex/incorrect
+                     :tls tls})))
+  (if ssl-context
+    [ssl-context (or trust-manager (default-trust-manager))]
+    ;; one trust manager for both the context and okhttp
+    (let [tm (if ca
+               (ssl/trust-manager (ssl/trust-store ca))
+               (default-trust-manager))
+          km (when key
+               (ssl/key-manager (ssl/key-store key cert)))]
+      [(doto (SSLContext/getInstance "TLS")
+         (.init (when km (into-array KeyManager [km]))
+                (into-array TrustManager [tm])
+                nil))
+       tm])))
 
 (defmethod set-option! :tls
-  [^OkHttpClient$Builder b _ {:as _ssl-config
-                              :keys [key cert ca]}]
-  (let [sf (.getSocketFactory
-            (cond
-              (and ca key cert) (ssl/ssl-context key cert ca)
-              ca (ssl/ssl-context ca)
-              :else (ssl/ssl-context key cert)))
-        tm (if ca
-             (ssl/trust-manager (ssl/trust-store ca))
-             (default-trust-manager))]
-    (.sslSocketFactory b sf tm)))
+  [^OkHttpClient$Builder b _ tls]
+  (let [[^SSLContext ctx ^X509TrustManager tm] (tls-context tls)]
+    (.sslSocketFactory b (.getSocketFactory ctx) tm)))
 
 (defmethod set-option! :add-interceptors
   [^OkHttpClient$Builder b _ interceptors]

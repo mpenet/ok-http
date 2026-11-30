@@ -300,21 +300,53 @@
                        nil
                        "TLS"]))
 
-(deftest test-ssl-context
+(deftest test-tls-ssl-context
   (let [sf (.getSocketFactory (SSLContext/getDefault))
         tm (ssl/trust-manager (ssl/trust-store "test/resources/ca.pem"))
-        tuple-client ^OkHttpClient (client/client {:ssl-context [(ssl-context-with sf) tm]})
-        bare-client ^OkHttpClient (client/client {:ssl-context (ssl-context-with sf)})]
-    (is (identical? sf (.sslSocketFactory tuple-client)))
-    (is (identical? tm (.x509TrustManager tuple-client))
-        "tuple form uses the given trust manager")
-    (is (identical? sf (.sslSocketFactory bare-client)))
-    (is (instance? X509TrustManager (.x509TrustManager bare-client))
-        "bare context uses the default trust manager")))
+        custom-tm-client ^OkHttpClient (client/client {:tls {:ssl-context (ssl-context-with sf)
+                                                          :trust-manager tm}})
+        default-tm-client ^OkHttpClient (client/client {:tls {:ssl-context (ssl-context-with sf)}})]
+    (is (identical? sf (.sslSocketFactory custom-tm-client)))
+    (is (identical? tm (.x509TrustManager custom-tm-client))
+        "uses the given trust manager")
+    (is (identical? sf (.sslSocketFactory default-tm-client)))
+    (is (instance? X509TrustManager (.x509TrustManager default-tm-client))
+        "without :trust-manager, uses the default trust manager")))
 
-(deftest test-tls-ca-only
-  (is (instance? OkHttpClient
-                 (client/client {:tls {:ca "test/resources/ca.pem"}}))))
+(deftest test-tls-invalid
+  (is (thrown-with-msg? clojure.lang.ExceptionInfo #"Invalid :tls options"
+                        (client/client {:tls {:ssl-context (SSLContext/getDefault)
+                                              :ca "test/resources/ca.pem"}})))
+  (is (thrown-with-msg? clojure.lang.ExceptionInfo #"Invalid :tls options"
+                        (client/client {:tls {:ca "test/resources/ca.pem"
+                                              :trust-manager (ssl/trust-manager (ssl/trust-store "test/resources/ca.pem"))}})))
+  (is (thrown-with-msg? clojure.lang.ExceptionInfo #"Invalid :tls options"
+                        (client/client {:tls {:key "test/resources/client.key"}}))
+      ":key requires :cert"))
+
+(defn- trusted-issuers
+  [^OkHttpClient c]
+  (map #(.getName (.getSubjectX500Principal ^java.security.cert.X509Certificate %))
+       (.getAcceptedIssuers (.x509TrustManager c))))
+
+(deftest test-tls-pem-files
+  (is (= ["CN=ok-http test CA"]
+         (trusted-issuers (client/client {:tls {:ca "test/resources/ca.pem"}})))
+      ":ca alone trusts only that CA")
+  (is (= ["CN=ok-http test CA"]
+         (trusted-issuers (client/client {:tls {:ca "test/resources/ca.pem"
+                                                :cert "test/resources/client.pem"
+                                                :key "test/resources/client.key"}}))))
+  (is (< 1 (count (trusted-issuers (client/client {:tls {:cert "test/resources/client.pem"
+                                                         :key "test/resources/client.key"}}))))
+      "without :ca, the JVM's default CAs are trusted"))
+
+(deftest test-ssl-socket-factory
+  (let [sf (.getSocketFactory (SSLContext/getDefault))
+        tm (ssl/trust-manager (ssl/trust-store "test/resources/ca.pem"))
+        c ^OkHttpClient (client/client {:ssl-socket-factory [sf tm]})]
+    (is (identical? sf (.sslSocketFactory c)))
+    (is (identical? tm (.x509TrustManager c)))))
 
 (deftest test-post-body
   (mocks/with-server 1234 (fn [{:keys [body]}] {:status 200 :body body})

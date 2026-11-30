@@ -27,9 +27,8 @@ use with OkHttp's defaults.
 | `:follow-ssl-redirects` | Follow redirects between http and https. Default: `true` |
 | `:retry-on-connection-failure` | Retry on connectivity problems. Default: `true` |
 | `:protocols` | Protocols to use, see [Protocols](#protocols) |
-| `:tls` | TLS configuration from PEM files, see [TLS](#tls) |
-| `:ssl-context` | `javax.net.ssl.SSLContext`, or `[ssl-context trust-manager]` tuple, see [TLS](#tls) |
-| `:ssl-socket-factory` | `[ssl-socket-factory trust-manager]` tuple, for full control over TLS |
+| `:tls` | TLS configuration, from PEM files or an `SSLContext`, see [TLS](#tls) |
+| `:ssl-socket-factory` | `[ssl-socket-factory trust-manager]` tuple, see [TLS](#tls) |
 | `:hostname-verifier` | `javax.net.ssl.HostnameVerifier` |
 | `:proxy` | Proxy, see [Proxies](#proxies) |
 | `:proxy-selector` | `java.net.ProxySelector` |
@@ -108,7 +107,10 @@ response's `:cache-status` tells whether it was served from the cache, see
 
 ## TLS
 
-`:tls` builds the TLS setup from PEM files:
+`:tls` takes a map, in one of two forms: PEM files, or an `SSLContext` you
+built. Without `:tls`, the client uses the JVM's default TLS setup.
+
+### PEM files
 
 ```clojure
 ;; trust only a private CA
@@ -121,24 +123,40 @@ response's `:cache-status` tells whether it was served from the cache, see
 (http/client {:tls {:ca "ca.pem" :cert "client.pem" :key "client.key"}})
 ```
 
-`:key` must be a PKCS#8 PEM key. When `:ca` is given, only that CA is trusted.
-For anything else, pass an `SSLContext` you built, as `:ssl-context`:
+`:key` must be a PKCS#8 PEM key, and requires `:cert`. When `:ca` is given,
+only that CA is trusted.
+
+### SSLContext
+
+For anything else, build an `SSLContext` and pass it as `:ssl-context` in the
+`:tls` map:
 
 ```clojure
-(http/client {:ssl-context my-ssl-context})
+(http/client {:tls {:ssl-context my-ssl-context}})
 
 ;; the context was initialized with custom trust managers
-(http/client {:ssl-context [my-ssl-context my-trust-manager]})
+(http/client {:tls {:ssl-context my-ssl-context
+                    :trust-manager my-trust-manager}})
 ```
 
 OkHttp needs the `X509TrustManager` matching the context, for certificate
-pinning and chain cleaning, and an `SSLContext` doesn't expose it. A bare
-context is paired with the JVM's default trust manager, which matches
-contexts using the default trust store. When the context trusts other CAs,
-pass the tuple with the trust manager the context was initialized with.
+pinning and chain cleaning, and an `SSLContext` doesn't expose it. Without
+`:trust-manager`, the context is paired with the JVM's default trust manager,
+which matches contexts using the default trust store. When the context trusts
+other CAs, pass the trust manager it was initialized with.
 
-`:ssl-socket-factory` takes a `[ssl-socket-factory trust-manager]` tuple for
-the same purpose, when you have a socket factory rather than a context.
+The two forms can't be mixed: a `:tls` map with both `:ssl-context` and PEM
+files, or `:trust-manager` without `:ssl-context`, throws an `ex-info` of type
+`:exoscale.ex/incorrect`.
+
+### SSLSocketFactory
+
+When you have an `SSLSocketFactory` rather than a context, pass it with its
+trust manager as `:ssl-socket-factory`:
+
+```clojure
+(http/client {:ssl-socket-factory [my-socket-factory my-trust-manager]})
+```
 
 ## Proxies
 

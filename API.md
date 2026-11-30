@@ -41,11 +41,11 @@ Creates new [[[`client`](#s-exp.ok-http/client)](#s-exp.ok-http/client)](#s-exp.
   * `:connection-pool` : map of `:max-idle-connections`, `:keepalive-duration` (in ms)
   * `:retry-on-connection-failure`
   * `:follow-redirects`
+  * `:tls` - map, either of PEM files: `:ca` to trust only that CA and/or
+    `:cert` + `:key` for a client certificate, or of an `:ssl-context`
+    (`javax.net.ssl.SSLContext`) with an optional `:trust-manager`
+    (`javax.net.ssl.X509TrustManager`, the JVM's default if absent)
   * `:ssl-socket-factory` - tuple of `[ssl-socket-factory trust-manager]`
-  * `:ssl-context` - `javax.net.ssl.SSLContext`, or tuple of
-    `[ssl-context trust-manager]` when the context uses custom trust managers
-  * `:tls` - map of `:ca`, `:cert`, `:key`: `:ca` alone to trust a custom CA,
-    `:cert` + `:key` for client certificates (with optional `:ca`)
   * `:follow-ssl-redirects`
   * `:proxy` - `java.net.Proxy` or map of `:host`, `:port`, `:type` (`:http`
     default, or `:socks`)
