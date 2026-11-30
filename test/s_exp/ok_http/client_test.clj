@@ -385,6 +385,12 @@
     (catch clojure.lang.ExceptionInfo e
       (-> e ex-data :response :body))))
 
+(deftest test-success-statuses
+  (doseq [status [208 226]]
+    (mocks/with-server 1234 (constantly {:status status :body "ok"})
+      (is (= status (:status (request {:method :get :url "http://localhost:1234"})))
+          (str status " is a success status")))))
+
 (deftest test-max-error-body-size
   (let [large (apply str (repeat (* 2 1024 1024) "x"))]
     (mocks/with-server 1234 (constantly {:status 500 :body large})

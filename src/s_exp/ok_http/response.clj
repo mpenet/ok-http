@@ -52,7 +52,7 @@
     :input-stream (-> body .bytes (ByteArrayInputStream.))))
 
 (def ok-status
-  #{200 201 202 203 204 205 206 207 300 301 302 303 304 307 308})
+  #{200 201 202 203 204 205 206 207 208 226 300 301 302 303 304 307 308})
 
 (defn build
   [^Response response {:as opts :keys [throw-on-error max-error-body-size]}]
