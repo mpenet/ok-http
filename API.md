@@ -68,7 +68,7 @@ Creates new [[[`client`](#s-exp.ok-http/client)](#s-exp.ok-http/client)](#s-exp.
 (def-http-method method)
 ```
 Function.
-<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L132-L147">Source</a></sub></p>
+<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L137-L152">Source</a></sub></p>
 
 ## <a name="s-exp.ok-http/default-client">`default-client`</a><a name="s-exp.ok-http/default-client"></a>
 
@@ -108,6 +108,9 @@ Performs an HTTP request using the provided OkHttp client and a request map.
 
   Options:
   * `:throw-on-error` - If true (default), throws exception on 4xx/5xx. If false, returns response.
+  * `:max-error-body-size` - Max bytes of the response body kept in the
+    exception thrown via `:throw-on-error` (default 1MB), the rest is
+    discarded
   * `:call-timeout` - Timeout for this call (in ms), overriding the client's
     `:call-timeout`. Covers the whole call, including reading the body. For
     other client options, derive a client with `(client client opts)`
@@ -117,7 +120,8 @@ Performs an HTTP request using the provided OkHttp client and a request map.
     * `:input-stream` - eager copy, safe to leave unclosed
     * `:byte-stream` - lazy stream over the connection, the caller MUST close
       it (e.g. `with-open`) or the connection leaks. On errors thrown via
-      `:throw-on-error` the body is read eagerly instead
+      `:throw-on-error` the body is read eagerly instead, up to
+      `:max-error-body-size`
 
   Returns:
   * Ring response map: {:status int, :headers map, :body value, :url string,
@@ -129,13 +133,13 @@ Performs an HTTP request using the provided OkHttp client and a request map.
     (request {:method :get :url "https://httpbin.org/get"})
     (request client {:method :post :url "https://api.com" :headers {"Content-Type" "application/json"} :body "{...}"})
   
-<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L67-L130">Source</a></sub></p>
+<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L68-L135">Source</a></sub></p>
 
 ## <a name="s-exp.ok-http/request-options">`request-options`</a><a name="s-exp.ok-http/request-options"></a>
 
 
 
-<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L63-L65">Source</a></sub></p>
+<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L63-L66">Source</a></sub></p>
 
 ## <a name="s-exp.ok-http/shutdown!">`shutdown!`</a><a name="s-exp.ok-http/shutdown!"></a>
 ``` clojure
@@ -152,4 +156,4 @@ Closes all connections and releases resources for the provided OkHttpClient inst
    Clients derived via `(client client opts)` share their connection pool and
    dispatcher with the client they derive from, so shutting down one shuts
    down both. Do not call it on [`default-client`](#s-exp.ok-http/default-client).
-<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L159-L174">Source</a></sub></p>
+<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L164-L179">Source</a></sub></p>

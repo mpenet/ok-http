@@ -2,7 +2,8 @@
   (:require [exoscale.ex :as ex]
             [s-exp.ok-http.headers :as h])
   (:import (java.io ByteArrayInputStream)
-           (okhttp3 Response)))
+           (okhttp3 Response
+                    ResponseBody)))
 
 (set! *warn-on-reflection* true)
 
@@ -41,34 +42,36 @@
 (def body-decoders #{:string :bytes :byte-stream :input-stream})
 
 (defn body
-  [^Response response {:as _opts :keys [response-body-decoder]}]
-  (let [body (.body response)]
-    (case response-body-decoder
-      :string (.string body)
-      :bytes (.bytes body)
-      ;; must be closed or we leak
-      :byte-stream (.byteStream body)
-      ;; leak proof, but it's an eager copy
-      :input-stream (-> body .bytes (ByteArrayInputStream.)))))
+  [^ResponseBody body {:as _opts :keys [response-body-decoder]}]
+  (case response-body-decoder
+    :string (.string body)
+    :bytes (.bytes body)
+    ;; must be closed or we leak
+    :byte-stream (.byteStream body)
+    ;; leak proof, but it's an eager copy
+    :input-stream (-> body .bytes (ByteArrayInputStream.))))
 
 (def ok-status
   #{200 201 202 203 204 205 206 207 300 301 302 303 304 307 308})
 
 (defn build
-  [^Response response {:as opts :keys [throw-on-error response-body-decoder]}]
+  [^Response response {:as opts :keys [throw-on-error max-error-body-size]}]
   (let [status (.code response)
         error? (and throw-on-error
                     (not (contains? ok-status status)))
-        ;; on error path swap :byte-stream for :input-stream so the caller
-        ;; doesn't inherit an unclosed body inside ex-data
-        opts (cond-> opts
-               (and error? (= :byte-stream response-body-decoder))
-               (assoc :response-body-decoder :input-stream))
+        ;; on error path only keep the first `max-error-body-size` bytes in
+        ;; memory, and release the connection so the caller doesn't inherit
+        ;; an unclosed body inside ex-data
+        response-body (if error?
+                        (let [peeked (.peekBody response (long max-error-body-size))]
+                          (.close response)
+                          peeked)
+                        (.body response))
         response {:status status
                   :url (str (.url (.request response)))
                   :protocol (str (.protocol response))
                   :headers (h/response->map response)
-                  :body (body response opts)}]
+                  :body (body response-body opts)}]
     (if error?
       (response->ex-info! response)
       response)))

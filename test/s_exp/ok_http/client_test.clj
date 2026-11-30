@@ -377,6 +377,37 @@
       (is (= 400 status))
       (is (= "Invalid" body)))))
 
+(defn- error-body
+  [req]
+  (try
+    (request req)
+    nil
+    (catch clojure.lang.ExceptionInfo e
+      (-> e ex-data :response :body))))
+
+(deftest test-max-error-body-size
+  (let [large (apply str (repeat (* 2 1024 1024) "x"))]
+    (mocks/with-server 1234 (constantly {:status 500 :body large})
+      (is (= (* 1024 1024)
+             (count (error-body {:method :get :url "http://localhost:1234"})))
+          "error bodies are capped at 1MB by default")
+      (is (= "xxxxxxxxxx"
+             (error-body {:method :get
+                          :url "http://localhost:1234"
+                          :max-error-body-size 10}))
+          "cap is configurable")
+      (is (= "xxxxxxxxxx"
+             (slurp (error-body {:method :get
+                                 :url "http://localhost:1234"
+                                 :max-error-body-size 10
+                                 :response-body-decoder :byte-stream})))
+          "cap applies to every decoder")
+      (is (= (count large)
+             (count (:body (request {:method :get
+                                     :url "http://localhost:1234"
+                                     :throw-on-error false}))))
+          "non-throwing responses are not capped"))))
+
 (deftest test-response-body-read-timeout
   ;; head is larger than jetty's output buffer so headers are flushed
   ;; before the stream stalls

@@ -62,6 +62,7 @@
 
 (def request-options
   {:throw-on-error true
+   :max-error-body-size (* 1024 1024)
    :response-body-decoder :string})
 
 (defn request
@@ -90,6 +91,9 @@
 
   Options:
   * `:throw-on-error` - If true (default), throws exception on 4xx/5xx. If false, returns response.
+  * `:max-error-body-size` - Max bytes of the response body kept in the
+    exception thrown via `:throw-on-error` (default 1MB), the rest is
+    discarded
   * `:call-timeout` - Timeout for this call (in ms), overriding the client's
     `:call-timeout`. Covers the whole call, including reading the body. For
     other client options, derive a client with `(client client opts)`
@@ -99,7 +103,8 @@
     * `:input-stream` - eager copy, safe to leave unclosed
     * `:byte-stream` - lazy stream over the connection, the caller MUST close
       it (e.g. `with-open`) or the connection leaks. On errors thrown via
-      `:throw-on-error` the body is read eagerly instead
+      `:throw-on-error` the body is read eagerly instead, up to
+      `:max-error-body-size`
 
   Returns:
   * Ring response map: {:status int, :headers map, :body value, :url string,

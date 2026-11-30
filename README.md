@@ -69,6 +69,9 @@ RING1 style api
   (catch Exception e
     (println "Error:" (.getMessage e))))
 
+;; the response is in (:response (ex-data e)), its body capped to
+;; :max-error-body-size bytes (default 1MB)
+
 ;; to return the response (even if error status):
 (http/request {:url "https://httpbin.org/status/404"
                :throw-on-error false})
