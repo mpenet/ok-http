@@ -38,7 +38,7 @@ use with OkHttp's defaults.
 | `:add-network-interceptors` | Sequence of `okhttp3.Interceptor` |
 | `:event-listener` | `okhttp3.EventListener` |
 | `:event-listener-factory` | `okhttp3.EventListener$Factory` |
-| `:cache` | `okhttp3.Cache` |
+| `:cache` | HTTP cache, see [Caching](#caching) |
 | `:connection-pool` | `okhttp3.ConnectionPool`, or map of `:max-idle-connections` and `:keepalive-duration` (ms) |
 | `:dispatcher` | `okhttp3.Dispatcher`, or map of `:executor`, `:max-requests`, `:max-requests-per-host` |
 
@@ -74,6 +74,36 @@ Derive from the default client the same way:
 ```clojure
 (http/client @http/default-client {:read-timeout 60000})
 ```
+
+## Caching
+
+Caching is off by default, including on `http/default-client`. Clients
+derived from a client with a cache share its cache.
+
+`:cache` enables OkHttp's HTTP cache, stored on disk. It takes a map of
+`:directory` (path string or `java.io.File`) and `:max-size` in bytes, both
+required, or an `okhttp3.Cache`:
+
+```clojure
+(def client (http/client {:cache {:directory "/var/cache/my-app/http"
+                                  :max-size (* 50 1024 1024)}}))
+```
+
+The cache follows the HTTP caching headers sent by servers (`Cache-Control`,
+`ETag`, `Last-Modified`...): fresh responses are served without hitting the
+network, stale ones are revalidated with a conditional request. Only responses
+that are read entirely are stored, which the eager body decoders always do.
+
+Use a different directory for each cache: two caches must not share one.
+OkHttp doesn't detect it, and the caches silently lose entries and exceed
+`:max-size` over time. Each `:cache` map creates a new cache, so give it to a
+base client once and derive from that client, rather than passing the map
+again to derived clients. The same applies across processes: app instances
+sharing a volume each need their own cache directory.
+`http/shutdown!` closes the client's cache. To bypass or force the cache for a
+single request, see [Cache control](requests.md#cache-control). Each
+response's `:cache-status` tells whether it was served from the cache, see
+[Cache status](responses.md#cache-status).
 
 ## TLS
 

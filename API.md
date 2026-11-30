@@ -51,12 +51,13 @@ Creates new [[[`client`](#s-exp.ok-http/client)](#s-exp.ok-http/client)](#s-exp.
   * `:proxy-authenticator` - `okhttp3.Authenticator`
   * `:hostname-verifier`
   * `:authenticator`
-  * `:cache`
+  * `:cache` - `okhttp3.Cache`, or map of `:directory` (path or file) and
+    `:max-size` (in bytes) for an HTTP cache on disk
   * `:event-listener`
   * `:event-listener-factory`
   * `:add-network-interceptors`
   * `:add-interceptors`
-<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L17-L61">Source</a></sub></p>
+<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L17-L62">Source</a></sub></p>
 
 ## <a name="s-exp.ok-http/client-options">`client-options`</a><a name="s-exp.ok-http/client-options"></a>
 
@@ -70,13 +71,13 @@ Creates new [[[`client`](#s-exp.ok-http/client)](#s-exp.ok-http/client)](#s-exp.
 (def-http-method method)
 ```
 Function.
-<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L139-L154">Source</a></sub></p>
+<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L143-L158">Source</a></sub></p>
 
 ## <a name="s-exp.ok-http/default-client">`default-client`</a><a name="s-exp.ok-http/default-client"></a>
 
 
 
-<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L63-L63">Source</a></sub></p>
+<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L64-L64">Source</a></sub></p>
 
 ## <a name="s-exp.ok-http/request">`request`</a><a name="s-exp.ok-http/request"></a>
 ``` clojure
@@ -113,6 +114,8 @@ Performs an HTTP request using the provided OkHttp client and a request map.
   * `:max-error-body-size` - Max bytes of the response body kept in the
     exception thrown via `:throw-on-error` (default 1MB), the rest is
     discarded
+  * `:cache-control` - `:force-network` (skip the cache), `:force-cache`
+    (only use the cache, 504 if not cached) or an `okhttp3.CacheControl`
   * `:call-timeout` - Timeout for this call (in ms), overriding the client's
     `:call-timeout`. Covers the whole call, including reading the body. For
     other client options, derive a client with `(client client opts)`
@@ -127,21 +130,22 @@ Performs an HTTP request using the provided OkHttp client and a request map.
 
   Returns:
   * Ring response map: {:status int, :headers map, :body value, :url string,
-    :protocol string}. `:url` is the final URL after redirects, `:protocol`
-    the negotiated protocol (e.g. "http/1.1", "h2"). Headers with
-    multiple values are vectors
+    :protocol string, :cache-status keyword}. `:url` is the final URL after
+    redirects, `:protocol` the negotiated protocol (e.g. "http/1.1",
+    "h2"), `:cache-status` one of `:hit`, `:conditional-hit` (revalidated
+    with a 304) or `:miss`. Headers with multiple values are vectors
 
   Example:
     (request {:method :get :url "https://httpbin.org/get"})
     (request client {:method :post :url "https://api.com" :headers {"Content-Type" "application/json"} :body "{...}"})
   
-<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L70-L137">Source</a></sub></p>
+<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L71-L141">Source</a></sub></p>
 
 ## <a name="s-exp.ok-http/request-options">`request-options`</a><a name="s-exp.ok-http/request-options"></a>
 
 
 
-<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L65-L68">Source</a></sub></p>
+<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L66-L69">Source</a></sub></p>
 
 ## <a name="s-exp.ok-http/shutdown!">`shutdown!`</a><a name="s-exp.ok-http/shutdown!"></a>
 ``` clojure
@@ -158,4 +162,4 @@ Closes all connections and releases resources for the provided OkHttpClient inst
    Clients derived via `(client client opts)` share their connection pool and
    dispatcher with the client they derive from, so shutting down one shuts
    down both. Do not call it on [`default-client`](#s-exp.ok-http/default-client).
-<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L166-L181">Source</a></sub></p>
+<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L170-L185">Source</a></sub></p>

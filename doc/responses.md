@@ -9,8 +9,19 @@
 | `:body` | Response body, decoded according to `:response-body-decoder` |
 | `:url` | Final URL, after following redirects |
 | `:protocol` | Negotiated protocol, e.g. `"http/1.1"` or `"h2"` |
+| `:cache-status` | Whether the body came from the client's [cache](clients.md#caching), see below |
 
 By default, error statuses throw instead of returning, see [Errors](errors.md).
+
+## Cache status
+
+`:cache-status` tells where the response came from:
+
+| Value | Meaning |
+|---|---|
+| `:hit` | Served from the cache, without contacting the server |
+| `:conditional-hit` | The server confirmed the cached response is still valid (304), the body comes from the cache |
+| `:miss` | The body did not come from the cache. Always the case for clients without a cache |
 
 ## Headers
 

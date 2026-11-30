@@ -3,7 +3,8 @@
             [s-exp.ok-http.headers :as h]
             [s-exp.ok-http.util :as u])
   (:import (java.io File FileInputStream InputStream)
-           (okhttp3 FormBody$Builder
+           (okhttp3 CacheControl
+                    FormBody$Builder
                     HttpUrl
                     MediaType
                     MultipartBody
@@ -107,7 +108,11 @@
   ^RequestBody [parts]
   (let [b (doto (MultipartBody$Builder/new)
             (.setType MultipartBody/FORM))]
-    (run! (fn [{:keys [name content filename content-type]}]
+    (run! (fn [{:as part :keys [name content filename content-type]}]
+            (when-not (and (some? name) (some? content))
+              (throw (ex-info "Invalid multipart part, :name and :content are required"
+                              {:type :exoscale.ex/incorrect
+                               :part part})))
             (let [name (u/any->str name)]
               (if (and (string? content) (nil? filename) (nil? content-type))
                 (.addFormDataPart b name ^String content)
@@ -123,6 +128,16 @@
   [{:keys [body multipart]}]
   (filter #(instance? InputStream %)
           (cons body (map :content multipart))))
+
+(defn cache-control
+  ^CacheControl [v]
+  (cond
+    (instance? CacheControl v) v
+    (= :force-network v) CacheControl/FORCE_NETWORK
+    (= :force-cache v) CacheControl/FORCE_CACHE
+    :else (throw (ex-info "Unknown cache control"
+                          {:type :exoscale.ex/incorrect
+                           :cache-control v}))))
 
 (defn add-query-parameters
   ^HttpUrl [^HttpUrl http-url query-params]
@@ -145,6 +160,7 @@
   ^Request
   [{:as _request
     :keys [method headers url body query-params form-params multipart]
+    cache-control' :cache-control
     :or {method :get}}]
   (let [method' (request-method method)
         req (Request$Builder/new)
@@ -162,4 +178,7 @@
           (.method method' (to-body body (media-type ct)))
           (.headers headers)
           (.url http-url))
+        ;; after .headers, which replaces all headers
+        (cond-> cache-control'
+          (.cacheControl (cache-control cache-control')))
         .build)))

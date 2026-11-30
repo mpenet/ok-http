@@ -42,7 +42,8 @@
   * `:proxy-authenticator` - `okhttp3.Authenticator`
   * `:hostname-verifier`
   * `:authenticator`
-  * `:cache`
+  * `:cache` - `okhttp3.Cache`, or map of `:directory` (path or file) and
+    `:max-size` (in bytes) for an HTTP cache on disk
   * `:event-listener`
   * `:event-listener-factory`
   * `:add-network-interceptors`
@@ -96,6 +97,8 @@
   * `:max-error-body-size` - Max bytes of the response body kept in the
     exception thrown via `:throw-on-error` (default 1MB), the rest is
     discarded
+  * `:cache-control` - `:force-network` (skip the cache), `:force-cache`
+    (only use the cache, 504 if not cached) or an `okhttp3.CacheControl`
   * `:call-timeout` - Timeout for this call (in ms), overriding the client's
     `:call-timeout`. Covers the whole call, including reading the body. For
     other client options, derive a client with `(client client opts)`
@@ -110,9 +113,10 @@
 
   Returns:
   * Ring response map: {:status int, :headers map, :body value, :url string,
-    :protocol string}. `:url` is the final URL after redirects, `:protocol`
-    the negotiated protocol (e.g. \"http/1.1\", \"h2\"). Headers with
-    multiple values are vectors
+    :protocol string, :cache-status keyword}. `:url` is the final URL after
+    redirects, `:protocol` the negotiated protocol (e.g. \"http/1.1\",
+    \"h2\"), `:cache-status` one of `:hit`, `:conditional-hit` (revalidated
+    with a 304) or `:miss`. Headers with multiple values are vectors
 
   Example:
     (request {:method :get :url \"https://httpbin.org/get\"})

@@ -1,5 +1,6 @@
 (ns s-exp.ok-http.options
-  (:require [less.awful.ssl :as ssl])
+  (:require [clojure.java.io :as io]
+            [less.awful.ssl :as ssl])
   (:import (java.net InetSocketAddress
                      Proxy
                      Proxy$Type
@@ -11,6 +12,7 @@
                           TrustManagerFactory
                           X509TrustManager)
            (okhttp3 OkHttpClient$Builder
+                    Cache
                     Dispatcher
                     ConnectionPool
                     EventListener
@@ -147,8 +149,15 @@
   (.authenticator b v))
 
 (defmethod set-option! :cache
-  [^OkHttpClient$Builder b _ c]
-  (.cache b c))
+  [^OkHttpClient$Builder b _ cache]
+  (.cache b (if (map? cache)
+              (let [{:keys [directory max-size]} cache]
+                (when-not (and directory max-size)
+                  (throw (ex-info "Invalid cache options, :directory and :max-size are required"
+                                  {:type :exoscale.ex/incorrect
+                                   :cache cache})))
+                (Cache. (io/file directory) (long max-size)))
+              ^Cache cache)))
 
 (defmethod set-option! :write-timeout
   [^OkHttpClient$Builder b _ v]

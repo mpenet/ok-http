@@ -51,6 +51,17 @@
     ;; leak proof, but it's an eager copy
     :input-stream (-> body .bytes (ByteArrayInputStream.))))
 
+(defn cache-status
+  "`:hit` when served from the cache only, `:conditional-hit` when the cached
+  response was revalidated by the server (304), `:miss` otherwise."
+  [^Response response]
+  (let [network-response (.networkResponse response)]
+    (cond
+      (nil? (.cacheResponse response)) :miss
+      (nil? network-response) :hit
+      (= 304 (.code network-response)) :conditional-hit
+      :else :miss)))
+
 (def ok-status
   #{200 201 202 203 204 205 206 207 208 226 300 301 302 303 304 307 308})
 
@@ -70,6 +81,7 @@
         response {:status status
                   :url (str (.url (.request response)))
                   :protocol (str (.protocol response))
+                  :cache-status (cache-status response)
                   :headers (h/response->map response)
                   :body (body response-body opts)}]
     (if error?

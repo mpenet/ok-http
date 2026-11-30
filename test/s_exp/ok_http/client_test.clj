@@ -6,7 +6,9 @@
    (java.io ByteArrayInputStream File FileInputStream InputStream InterruptedIOException IOException)
    (java.net SocketTimeoutException)
    (java.util.logging Logger Level)
-   (okhttp3 OkHttpClient)))
+   (java.nio.file Files)
+   (java.nio.file.attribute FileAttribute)
+   (okhttp3 CacheControl OkHttpClient)))
 
 (.setLevel (Logger/getLogger (.getName OkHttpClient)) Level/FINE)
 
@@ -23,7 +25,12 @@
 
 (defn request
   ([req] (client/request *client* req))
-  ([client-opts req] (client/request (client/client client-opts) req)))
+  ([client-opts req]
+   (let [c (client/client client-opts)]
+     (try
+       (client/request c req)
+       (finally
+         (client/shutdown! c))))))
 
 (defn- slow-stream
   "InputStream yielding `head-size` bytes, then blocking for `pause-ms`
@@ -390,6 +397,97 @@
     (mocks/with-server 1234 (constantly {:status status :body "ok"})
       (is (= status (:status (request {:method :get :url "http://localhost:1234"})))
           (str status " is a success status")))))
+
+(defn- with-cache-client
+  "Calls `f` with a client caching in a fresh temporary directory, then shuts
+  the client down and deletes the directory."
+  [f]
+  (let [dir (.toFile (Files/createTempDirectory "ok-http-cache" (make-array FileAttribute 0)))
+        c (client/client {:cache {:directory dir :max-size (* 10 1024 1024)}})]
+    (try
+      (f c)
+      (finally
+        (client/shutdown! c)
+        ;; children before parents
+        (run! #(.delete ^File %) (reverse (file-seq dir)))))))
+
+(deftest test-cache
+  (let [hits (atom 0)]
+    (mocks/with-server 1234 (fn [_]
+                              {:status 200
+                               :headers {"Cache-Control" "max-age=60"}
+                               :body (str "hit " (swap! hits inc))})
+      (with-cache-client
+        (fn [c]
+          (let [req {:method :get :url "http://localhost:1234"}]
+            (is (= "hit 1" (:body (client/request c req))))
+            (is (= "hit 1" (:body (client/request c req))) "served from cache")
+            (is (= 1 @hits))
+
+            (is (= "hit 2" (:body (client/request c (assoc req :cache-control :force-network)))))
+            (is (= 2 @hits) ":force-network skips the cache")
+
+            (is (= "hit 2" (:body (client/request c (assoc req :cache-control :force-cache)))))
+            (is (= 504 (:status (client/request c {:method :get
+                                                   :url "http://localhost:1234/uncached"
+                                                   :cache-control :force-cache
+                                                   :throw-on-error false})))
+                ":force-cache never hits the network")
+            (is (= 2 @hits))
+
+            (is (= "hit 3" (:body (client/request c (assoc req :cache-control CacheControl/FORCE_NETWORK)))))))))))
+
+(deftest test-cache-status
+  (let [hits (atom 0)]
+    (mocks/with-server 1234 (fn [{:keys [uri headers]}]
+                              (swap! hits inc)
+                              (case uri
+                                "/fresh" {:status 200
+                                          :headers {"Cache-Control" "max-age=60"}
+                                          :body "fresh"}
+                                "/etag" (if (= "\"v1\"" (get headers "if-none-match"))
+                                          {:status 304 :headers {"ETag" "\"v1\""} :body ""}
+                                          {:status 200
+                                           :headers {"ETag" "\"v1\"" "Cache-Control" "no-cache"}
+                                           :body "etag"})))
+      (with-cache-client
+        (fn [c]
+          (let [status (fn [req] (:cache-status (client/request c (merge {:method :get :throw-on-error false} req))))]
+            (is (= :miss (status {:url "http://localhost:1234/fresh"})))
+            (is (= :hit (status {:url "http://localhost:1234/fresh"})))
+            (is (= :miss (status {:url "http://localhost:1234/fresh" :cache-control :force-network})))
+
+            (is (= :miss (status {:url "http://localhost:1234/etag"})))
+            (let [{:keys [body cache-status]} (client/request c {:method :get :url "http://localhost:1234/etag"})]
+              (is (= :conditional-hit cache-status) "revalidated with a 304")
+              (is (= "etag" body) "body comes from the cache"))
+
+            (is (= :miss (status {:url "http://localhost:1234/uncached" :cache-control :force-cache}))))))
+
+      (is (= :miss (:cache-status (request {:method :get :url "http://localhost:1234/fresh"})))
+          "clients without a cache always miss"))))
+
+(deftest test-invalid-cache-options
+  (is (thrown-with-msg? clojure.lang.ExceptionInfo #"Invalid cache options"
+                        (client/client {:cache {:directory "/tmp/ok-http-unused"}})))
+  (is (thrown-with-msg? clojure.lang.ExceptionInfo #"Invalid cache options"
+                        (client/client {:cache {:max-size 1024}}))))
+
+(deftest test-invalid-multipart-part
+  (is (thrown-with-msg? clojure.lang.ExceptionInfo #"Invalid multipart part"
+                        (request {:method :post
+                                  :url "http://localhost:1234"
+                                  :multipart [{:name "a" :content nil}]})))
+  (is (thrown-with-msg? clojure.lang.ExceptionInfo #"Invalid multipart part"
+                        (request {:method :post
+                                  :url "http://localhost:1234"
+                                  :multipart [{:content "x"}]}))))
+
+(deftest test-unknown-cache-control
+  (is (thrown-with-msg? clojure.lang.ExceptionInfo #"Unknown cache control"
+                        (request {:method :get
+                                  :url "http://localhost:1234"
+                                  :cache-control :force-everything}))))
 
 (deftest test-max-error-body-size
   (let [large (apply str (repeat (* 2 1024 1024) "x"))]

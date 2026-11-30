@@ -21,6 +21,7 @@ A request is a map passed to `http/request` (or a method helper such as
 | `:form-params` | Map of form fields, see [Forms](#forms) |
 | `:multipart` | Sequence of parts, see [Multipart](#multipart) |
 | `:call-timeout` | Deadline for this call in ms, see [Per-request timeout](#per-request-timeout) |
+| `:cache-control` | Cache behavior for this call, see [Cache control](#cache-control) |
 
 The same map also carries response options (`:response-body-decoder`,
 `:throw-on-error`, `:max-error-body-size`), described in
@@ -95,7 +96,7 @@ values repeat the field:
 | Key | Description |
 |---|---|
 | `:name` | Field name. Required |
-| `:content` | Part content, anything accepted by `:body` |
+| `:content` | Part content, anything accepted by `:body`. Required |
 | `:filename` | Optional file name |
 | `:content-type` | Optional content type of the part |
 
@@ -109,10 +110,34 @@ values repeat the field:
 ```
 
 A part with string content and no `:filename` or `:content-type` is sent as a
-plain form field.
+plain form field. A part without `:name` or `:content` throws an `ex-info` of
+type `:exoscale.ex/incorrect`.
 
 When several are given, `:body` takes precedence over `:multipart`, which
 takes precedence over `:form-params`.
+
+## Cache control
+
+With a client [cache](clients.md#caching), `:cache-control` changes how a
+single request uses it:
+
+| Value | Behavior |
+|---|---|
+| `:force-network` | Skip the cache and always hit the network. The response is still stored |
+| `:force-cache` | Only use the cache, never the network. Not cached: a 504 response |
+| `okhttp3.CacheControl` | Any other directive, e.g. built with `okhttp3.CacheControl$Builder` |
+
+```clojure
+(http/get client {:url "https://example.com/data" :cache-control :force-network})
+
+;; offline mode, without throwing when the response isn't cached
+(http/get client {:url "https://example.com/data"
+                  :cache-control :force-cache
+                  :throw-on-error false})
+```
+
+`:cache-control` replaces any `Cache-Control` header given in `:headers`. An
+unknown value throws an `ex-info` of type `:exoscale.ex/incorrect`.
 
 ## Per-request timeout
 
