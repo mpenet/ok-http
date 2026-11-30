@@ -34,7 +34,9 @@ Creates new [[[`client`](#s-exp.ok-http/client)](#s-exp.ok-http/client)](#s-exp.
   * `:read-timeout` (in ms)
   * `:write-timeout` (in ms)
   * `:connect-timeout` (in ms)
-  * `:protocols` - one of "http/1.0", "http/1.1", "h2", "h2_prior_knowledge", "quic", "spdy/3.1", "h3"
+  * `:protocols` - sequence of "http/1.1", "h2", "h2_prior_knowledge". Must
+    contain "http/1.1" (e.g. `["h2" "http/1.1"]`), unless it is exactly
+    `["h2_prior_knowledge"]` for cleartext HTTP/2
   * `:dispatcher` : map of `:executor`, `:max-requests`, `:max-requests-per-host`
   * `:connection-pool` : map of `:max-idle-connections`, `:keepalive-duration` (in ms)
   * `:retry-on-connection-failure`
@@ -54,7 +56,7 @@ Creates new [[[`client`](#s-exp.ok-http/client)](#s-exp.ok-http/client)](#s-exp.
   * `:event-listener-factory`
   * `:add-network-interceptors`
   * `:add-interceptors`
-<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L17-L59">Source</a></sub></p>
+<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L17-L61">Source</a></sub></p>
 
 ## <a name="s-exp.ok-http/client-options">`client-options`</a><a name="s-exp.ok-http/client-options"></a>
 
@@ -68,13 +70,13 @@ Creates new [[[`client`](#s-exp.ok-http/client)](#s-exp.ok-http/client)](#s-exp.
 (def-http-method method)
 ```
 Function.
-<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L137-L152">Source</a></sub></p>
+<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L139-L154">Source</a></sub></p>
 
 ## <a name="s-exp.ok-http/default-client">`default-client`</a><a name="s-exp.ok-http/default-client"></a>
 
 
 
-<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L61-L61">Source</a></sub></p>
+<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L63-L63">Source</a></sub></p>
 
 ## <a name="s-exp.ok-http/request">`request`</a><a name="s-exp.ok-http/request"></a>
 ``` clojure
@@ -133,13 +135,13 @@ Performs an HTTP request using the provided OkHttp client and a request map.
     (request {:method :get :url "https://httpbin.org/get"})
     (request client {:method :post :url "https://api.com" :headers {"Content-Type" "application/json"} :body "{...}"})
   
-<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L68-L135">Source</a></sub></p>
+<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L70-L137">Source</a></sub></p>
 
 ## <a name="s-exp.ok-http/request-options">`request-options`</a><a name="s-exp.ok-http/request-options"></a>
 
 
 
-<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L63-L66">Source</a></sub></p>
+<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L65-L68">Source</a></sub></p>
 
 ## <a name="s-exp.ok-http/shutdown!">`shutdown!`</a><a name="s-exp.ok-http/shutdown!"></a>
 ``` clojure
@@ -156,4 +158,4 @@ Closes all connections and releases resources for the provided OkHttpClient inst
    Clients derived via `(client client opts)` share their connection pool and
    dispatcher with the client they derive from, so shutting down one shuts
    down both. Do not call it on [`default-client`](#s-exp.ok-http/default-client).
-<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L164-L179">Source</a></sub></p>
+<p><sub><a href="https://github.com/mpenet/ok-http/blob/main/src/s_exp/ok_http.clj#L166-L181">Source</a></sub></p>

@@ -25,7 +25,9 @@
   * `:read-timeout` (in ms)
   * `:write-timeout` (in ms)
   * `:connect-timeout` (in ms)
-  * `:protocols` - one of \"http/1.0\", \"http/1.1\", \"h2\", \"h2_prior_knowledge\", \"quic\", \"spdy/3.1\", \"h3\"
+  * `:protocols` - sequence of \"http/1.1\", \"h2\", \"h2_prior_knowledge\". Must
+    contain \"http/1.1\" (e.g. `[\"h2\" \"http/1.1\"]`), unless it is exactly
+    `[\"h2_prior_knowledge\"]` for cleartext HTTP/2
   * `:dispatcher` : map of `:executor`, `:max-requests`, `:max-requests-per-host`
   * `:connection-pool` : map of `:max-idle-connections`, `:keepalive-duration` (in ms)
   * `:retry-on-connection-failure`
