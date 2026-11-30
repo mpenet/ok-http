@@ -9,6 +9,7 @@
            (java.time Duration)
            (java.util.concurrent TimeUnit)
            (javax.net.ssl HostnameVerifier
+                          SSLContext
                           TrustManagerFactory
                           X509TrustManager)
            (okhttp3 OkHttpClient$Builder
@@ -45,6 +46,13 @@
         _ (.init tmf ks)]
     (some (fn [tm] (when (instance? X509TrustManager tm) tm))
           (.getTrustManagers tmf))))
+
+(defmethod set-option! :ssl-context
+  [^OkHttpClient$Builder b _ ssl-context]
+  (let [[^SSLContext ctx ^X509TrustManager tm] (if (instance? SSLContext ssl-context)
+                                                 [ssl-context (default-trust-manager)]
+                                                 ssl-context)]
+    (.sslSocketFactory b (.getSocketFactory ctx) tm)))
 
 (defmethod set-option! :tls
   [^OkHttpClient$Builder b _ {:as _ssl-config

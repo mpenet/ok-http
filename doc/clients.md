@@ -28,6 +28,7 @@ use with OkHttp's defaults.
 | `:retry-on-connection-failure` | Retry on connectivity problems. Default: `true` |
 | `:protocols` | Protocols to use, see [Protocols](#protocols) |
 | `:tls` | TLS configuration from PEM files, see [TLS](#tls) |
+| `:ssl-context` | `javax.net.ssl.SSLContext`, or `[ssl-context trust-manager]` tuple, see [TLS](#tls) |
 | `:ssl-socket-factory` | `[ssl-socket-factory trust-manager]` tuple, for full control over TLS |
 | `:hostname-verifier` | `javax.net.ssl.HostnameVerifier` |
 | `:proxy` | Proxy, see [Proxies](#proxies) |
@@ -121,8 +122,23 @@ response's `:cache-status` tells whether it was served from the cache, see
 ```
 
 `:key` must be a PKCS#8 PEM key. When `:ca` is given, only that CA is trusted.
-For anything else, build your own `SSLSocketFactory` and `X509TrustManager`
-and pass them as `:ssl-socket-factory`.
+For anything else, pass an `SSLContext` you built, as `:ssl-context`:
+
+```clojure
+(http/client {:ssl-context my-ssl-context})
+
+;; the context was initialized with custom trust managers
+(http/client {:ssl-context [my-ssl-context my-trust-manager]})
+```
+
+OkHttp needs the `X509TrustManager` matching the context, for certificate
+pinning and chain cleaning, and an `SSLContext` doesn't expose it. A bare
+context is paired with the JVM's default trust manager, which matches
+contexts using the default trust store. When the context trusts other CAs,
+pass the tuple with the trust manager the context was initialized with.
+
+`:ssl-socket-factory` takes a `[ssl-socket-factory trust-manager]` tuple for
+the same purpose, when you have a socket factory rather than a context.
 
 ## Proxies
 

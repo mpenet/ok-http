@@ -1,11 +1,13 @@
 (ns s-exp.ok-http.client-test
   (:require [clojure.test :refer [deftest is use-fixtures]]
+            [less.awful.ssl :as ssl]
             [s-exp.ok-http :as client]
             [s-exp.ok-http.mocks :as mocks])
   (:import
    (java.io ByteArrayInputStream File FileInputStream InputStream InterruptedIOException IOException)
    (java.net SocketTimeoutException)
    (java.util.logging Logger Level)
+   (javax.net.ssl SSLContext SSLContextSpi X509TrustManager)
    (java.nio.file Files)
    (java.nio.file.attribute FileAttribute)
    (okhttp3 CacheControl OkHttpClient)))
@@ -289,6 +291,26 @@
                (request {:method :get :url "not a url"})))
   (is (thrown? IllegalArgumentException
                (request {:method :get :url "not a url" :query-params {:a 1}}))))
+
+(defn- ssl-context-with
+  "SSLContext returning `socket-factory`, to check a client uses it."
+  ^SSLContext [socket-factory]
+  (proxy [SSLContext] [(proxy [SSLContextSpi] []
+                         (engineGetSocketFactory [] socket-factory))
+                       nil
+                       "TLS"]))
+
+(deftest test-ssl-context
+  (let [sf (.getSocketFactory (SSLContext/getDefault))
+        tm (ssl/trust-manager (ssl/trust-store "test/resources/ca.pem"))
+        tuple-client ^OkHttpClient (client/client {:ssl-context [(ssl-context-with sf) tm]})
+        bare-client ^OkHttpClient (client/client {:ssl-context (ssl-context-with sf)})]
+    (is (identical? sf (.sslSocketFactory tuple-client)))
+    (is (identical? tm (.x509TrustManager tuple-client))
+        "tuple form uses the given trust manager")
+    (is (identical? sf (.sslSocketFactory bare-client)))
+    (is (instance? X509TrustManager (.x509TrustManager bare-client))
+        "bare context uses the default trust manager")))
 
 (deftest test-tls-ca-only
   (is (instance? OkHttpClient

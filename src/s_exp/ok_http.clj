@@ -33,6 +33,8 @@
   * `:retry-on-connection-failure`
   * `:follow-redirects`
   * `:ssl-socket-factory` - tuple of `[ssl-socket-factory trust-manager]`
+  * `:ssl-context` - `javax.net.ssl.SSLContext`, or tuple of
+    `[ssl-context trust-manager]` when the context uses custom trust managers
   * `:tls` - map of `:ca`, `:cert`, `:key`: `:ca` alone to trust a custom CA,
     `:cert` + `:key` for client certificates (with optional `:ca`)
   * `:follow-ssl-redirects`
