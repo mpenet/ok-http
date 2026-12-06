@@ -1,7 +1,7 @@
 # Getting started
 
 ok-http is a small Clojure HTTP client on top of
-[OkHttp](https://square.github.io/okhttp/). Requests and responses are plain
+[OkHttp](https://lysine.dev/okhttp/). Requests and responses are plain
 Ring-style maps.
 
 ## Installation

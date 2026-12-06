@@ -198,7 +198,7 @@ or metrics. They are `okhttp3.Interceptor` instances:
 `:add-interceptors` run once per call, before redirects and retries.
 `:add-network-interceptors` run for each network request, including each
 redirect. See OkHttp's
-[interceptors documentation](https://square.github.io/okhttp/features/interceptors/).
+[interceptors documentation](https://lysine.dev/okhttp/features/interceptors/).
 
 ## Protocols
 

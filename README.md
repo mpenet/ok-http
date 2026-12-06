@@ -1,6 +1,6 @@
 # ok-http
 
-Very minimal Clojure HTTP client based on [OkHttp](https://square.github.io/okhttp/),
+Very minimal Clojure HTTP client based on [OkHttp](https://lysine.dev/okhttp/),
 with a Ring-style API: requests and responses are plain maps.
 
 ```clojure
